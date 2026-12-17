@@ -1,0 +1,14 @@
+{
+  "name": "game-fight",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Aura Clash: an original anime-style battlegrounds fighter in one self-contained HTML file, made for Google Sites.",
+  "type": "module",
+  "scripts": {
+    "fight": "node tools/fight-test.mjs",
+    "input": "node tools/input-test.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.1"
+  }
+}
