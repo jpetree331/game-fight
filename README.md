@@ -30,6 +30,12 @@ Click once inside the game before the keyboard works.
 | Esc / P | Pause (shows your move list) |
 | M | Mute |
 
+Every key can be changed in **Settings** (main menu, or the pause screen). The attack
+can go on a key as well as the mouse: one-tap choices are Shift, J, Alt and Ctrl, or press
+any key. Clicking always attacks and right-click always blocks; the arrow keys always
+move. Settings are kept in the browser when it allows. Ctrl comes with a warning: in
+Chrome and on Chromebooks, Ctrl+W closes the tab and no web page can block that.
+
 ## Fighters
 
 | Fighter | Style | 1 | 2 | 3 | 4 | Awakening |
@@ -64,6 +70,8 @@ cross-origin iframe like a Sites embed):
 - `npm run review -- <label>` takes the art review captures (a seeded fight at
   fixed moments, an Awakening, and the four fighters in a row at 1x and 3x) into
   `tools/shots/`, to compare before and after an art change.
+- `npm run settings` rebinds keys through the Settings screen (attack on Shift and
+  Ctrl, a special move on Q) and checks they work in play, survive a reload and reset.
 - `npm run perf -- [older.html]` reports main-thread busy time on a 4x-slowed
   CPU (a stand-in for a school Chromebook), optionally against an older build.
 

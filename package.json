@@ -8,7 +8,8 @@
     "fight": "node tools/fight-test.mjs",
     "input": "node tools/input-test.mjs",
     "review": "node tools/review.mjs",
-    "perf": "node tools/perf.mjs"
+    "perf": "node tools/perf.mjs",
+    "settings": "node tools/settings-test.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.65.1"

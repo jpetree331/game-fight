@@ -56,6 +56,12 @@
   table.res th { color: var(--muted); font-size: 12px; letter-spacing: 1px; text-transform: uppercase; }
   table.res tr.me td { color: var(--gold); font-weight: 800; }
   .big { text-align: center; font-size: clamp(36px, 7vw, 64px); font-weight: 900; font-style: italic; margin: 6px 0; color: #fff; text-shadow: 3px 3px 0 var(--accent); }
+  .warn { background: #3a1424; border: 2px solid var(--accent); border-radius: 6px; padding: 8px 12px; font-size: 13px; color: #ffd6e0; }
+  .binds { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 24px; }
+  .bindrow { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #2c3366; padding: 3px 0; font-size: 14px; }
+  .binds button.key { padding: 3px 10px; min-width: 110px; color: #fff; }
+  .binds button.wait { border-color: var(--gold); color: var(--gold); }
+  .ghost.small { padding: 3px 10px; font-size: 12px; margin-left: 10px; font-style: normal; letter-spacing: 0; text-transform: none; }
   .note { text-align: center; color: var(--muted); font-size: 13px; margin-top: 10px; }
 </style>
 </head>
@@ -879,28 +885,107 @@ function aiThink(f, dt) {
   if (d > 360 && Math.random() < D.dash && tryDash(f, want)) return;
 }
 
+// ===================== Key bindings =====================
+// Every action can be moved to another key in Settings. Clicking still attacks and right-click
+// still blocks; the arrow keys always move too.
+const ACTIONS = [
+  ['attack', 'Attack (combo)', ''], ['block', 'Block', 'KeyF'], ['dash', 'Dash', 'Space'], ['awaken', 'Awaken', 'KeyG'],
+  ['m1', 'Special move 1', 'Digit1'], ['m2', 'Special move 2', 'Digit2'], ['m3', 'Special move 3', 'Digit3'], ['m4', 'Special move 4', 'Digit4'],
+  ['up', 'Move up', 'KeyW'], ['left', 'Move left', 'KeyA'], ['down', 'Move down', 'KeyS'], ['right', 'Move right', 'KeyD']
+];
+function defaultBinds() { const b = {}; ACTIONS.forEach((a) => { b[a[0]] = a[2]; }); return b; }
+let binds = defaultBinds();
+try {
+  const s = JSON.parse(localStorage.getItem('auraClash.keys') || 'null');
+  if (s) ACTIONS.forEach((a) => { if (typeof s[a[0]] === 'string') binds[a[0]] = s[a[0]]; });
+} catch (e) {}
+function saveBinds() { try { localStorage.setItem('auraClash.keys', JSON.stringify(binds)); } catch (e) {} }
+const KEY_NAMES = { Space: 'SPACE', ShiftLeft: 'L-SHIFT', ShiftRight: 'R-SHIFT', ControlLeft: 'L-CTRL', ControlRight: 'R-CTRL',
+  AltLeft: 'L-ALT', AltRight: 'R-ALT', ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Enter: 'ENTER',
+  Tab: 'TAB', CapsLock: 'CAPS', Backquote: '`', Semicolon: ';', Comma: ',', Period: '.', Slash: '/', Quote: "'",
+  BracketLeft: '[', BracketRight: ']', Backslash: 'BACKSLASH', Minus: '-', Equal: '=', MetaLeft: 'SEARCH', MetaRight: 'SEARCH' };
+function keyName(code) {
+  if (!code) return '-';
+  if (KEY_NAMES[code]) return KEY_NAMES[code];
+  if (code.indexOf('Key') === 0) return code.slice(3);
+  if (code.indexOf('Digit') === 0) return code.slice(5);
+  if (code.indexOf('Numpad') === 0) return 'NUM ' + code.slice(6);
+  return code.toUpperCase();
+}
+const held = (act) => !!(binds[act] && keys[binds[act]]);
+const isBound = (code) => ACTIONS.some((a) => binds[a[0]] === code);
+function attackLabel() { return binds.attack ? 'CLICK / ' + keyName(binds.attack) : 'CLICK'; }
+function moveKeysLabel() {
+  const m = [binds.up, binds.left, binds.down, binds.right].map(keyName);
+  return m.join('') === 'WASD' ? 'WASD' : m.join(' ');
+}
+
+let rebinding = null;           // the action waiting for its new key
+let settingsFrom = 'menu';
+function bindWarnings() {
+  const w = [];
+  if (ACTIONS.some((a) => /^Control/.test(binds[a[0]]))) {
+    w.push('<b>Ctrl warning:</b> in Chrome and on Chromebooks, holding Ctrl while pressing W closes the browser tab, and a web page is not allowed to stop that. If students move with W, choose another key, or move with the arrow keys.');
+  }
+  if (ACTIONS.some((a) => /^Alt/.test(binds[a[0]]))) {
+    w.push('<b>Alt note:</b> Alt with some letters can open browser menus on some computers. The game blocks the ones it is allowed to; if a menu pops up, click back into the game.');
+  }
+  return w;
+}
+function showSettings(from) {
+  if (from) settingsFrom = from;
+  const quick = [['', 'Click only'], ['ShiftLeft', 'Shift'], ['KeyJ', 'J'], ['AltLeft', 'Alt'], ['ControlLeft', 'Ctrl']];
+  const warn = bindWarnings();
+  box.innerHTML = '<div class="big">SETTINGS</div>' +
+    '<h3>Attack key (clicking always attacks too)</h3><div class="seg">' +
+    quick.map((q) => '<button data-quick="' + q[0] + '" class="' + (binds.attack === q[0] ? 'on' : '') + '">' + q[1] + '</button>').join('') + '</div>' +
+    (warn.length ? '<p class="warn">' + warn.join('<br>') + '</p>' : '') +
+    '<h3>All controls: click a key, then press the new one</h3>' +
+    '<div class="binds">' + ACTIONS.map((a) =>
+      '<div class="bindrow"><span>' + a[1] + '</span><span><button class="ghost key' + (rebinding === a[0] ? ' wait' : '') + '" data-bind="' + a[0] + '">' +
+      (rebinding === a[0] ? 'Press a key... (Esc cancels)' : keyName(binds[a[0]]) + (a[0] === 'attack' ? ' + click' : a[0] === 'block' ? ' + right click' : '')) +
+      '</button>' + (a[0] === 'attack' && binds.attack ? ' <button class="ghost key" data-clear="attack">Click only</button>' : '') + '</span></div>').join('') +
+    '</div>' +
+    '<p class="note">The arrow keys always move as well. Settings are saved in this browser when it allows.</p>' +
+    '<div class="row"><button class="go alt" data-act="settings-back">DONE</button><button class="ghost" data-act="sound">Sound: ' + (muted ? 'off' : 'on') + '</button>' +
+    '<button class="ghost" data-act="reset-keys">Reset to defaults</button></div>';
+  menuEl.hidden = false;
+}
+function assignKey(act, code) {
+  // A key does one thing: whatever had it swaps to this action's old key.
+  const old = binds[act];
+  for (const a of ACTIONS) {
+    if (a[0] === act || binds[a[0]] !== code) continue;
+    // Swap; if this action had no key, the other one falls back to its default when that is free.
+    binds[a[0]] = old || (a[2] && a[2] !== code && !isBound(a[2]) ? a[2] : '');
+  }
+  binds[act] = code;
+  saveBinds();
+}
+
 // ===================== Player input =====================
 function playerControl(p) {
   if (window.__auraAuto) { aiThink(p, 1 / 60); return; }
   const c = p.ctrl;
-  c.mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-  c.my = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
-  c.block = !!(keys.KeyF || mouse.r);
+  c.mx = (held('right') || keys.ArrowRight ? 1 : 0) - (held('left') || keys.ArrowLeft ? 1 : 0);
+  c.my = (held('down') || keys.ArrowDown ? 1 : 0) - (held('up') || keys.ArrowUp ? 1 : 0);
+  c.block = held('block') || mouse.r;
   p.aimX = camX + mouse.x - VW / 2; p.aimY = camY + mouse.y - VH / 2;
   if (!p.action || p.action.def === M1 || p.action.def.moveMul) p.aim = Math.atan2(p.aimY - p.y, p.aimX - p.x);
-  if (mouse.l && !p.dead) tryM1(p);
+  if ((mouse.l || held('attack')) && !p.dead) tryM1(p);
 }
 function onKeyPress(code) {
   const p = match && match.player;
   if (!p || state !== 'play' || window.__auraAuto) return;
-  if (code === 'Digit1') tryMove(p, 0);
-  else if (code === 'Digit2') tryMove(p, 1);
-  else if (code === 'Digit3') tryMove(p, 2);
-  else if (code === 'Digit4') tryMove(p, 3);
-  else if (code === 'Space') {
+  if (code === binds.attack) tryM1(p);
+  else if (code === binds.m1) tryMove(p, 0);
+  else if (code === binds.m2) tryMove(p, 1);
+  else if (code === binds.m3) tryMove(p, 2);
+  else if (code === binds.m4) tryMove(p, 3);
+  else if (code === binds.dash) {
     const c = p.ctrl, l = Math.hypot(c.mx, c.my);
     tryDash(p, l > 0 ? Math.atan2(c.my, c.mx) : p.aim);
-  } else if (code === 'KeyG') tryAwaken(p);
+  } else if (code === binds.awaken) tryAwaken(p);
 }
 
 // ===================== Match =====================
@@ -1618,12 +1703,12 @@ function drawHud() {
   const mcol = p.awakeT > 0 ? p.kit.awaken.color : full ? (Math.floor(T * 6) % 2 ? '#ffd23f' : '#ffffff') : '#ffd23f';
   skewBar(bx + 64, by + 42, 210, 10, p.awakeT > 0 ? p.awakeT / 15 : p.meter / 100, mcol);
   ctx.font = '800 12px system-ui, sans-serif'; ctx.fillStyle = full || p.awakeT > 0 ? '#ffd23f' : '#8f97c2';
-  ctx.fillText(p.awakeT > 0 ? p.kit.awaken.name + '!' : full ? 'PRESS G TO AWAKEN' : 'AWAKENING', bx + 64, by + 70);
+  ctx.fillText(p.awakeT > 0 ? p.kit.awaken.name + '!' : full ? 'PRESS ' + keyName(binds.awaken) + ' TO AWAKEN' : 'AWAKENING', bx + 64, by + 70);
 
   // Ability bar.
-  const slots = [{ key: 'CLICK', name: 'COMBO', cd: p.m1Cd, max: 0.6 }];
-  p.kit.moves.forEach((m, i) => slots.push({ key: String(i + 1), name: m.short, cd: p.cd[i], max: m.cd }));
-  slots.push({ key: 'SPACE', name: 'DASH', cd: p.dashCd, max: 1.1 }, { key: 'F', name: 'BLOCK', cd: 0, max: 1, on: p.blocking });
+  const slots = [{ key: attackLabel(), name: 'COMBO', cd: p.m1Cd, max: 0.6 }];
+  p.kit.moves.forEach((m, i) => slots.push({ key: keyName(binds['m' + (i + 1)]), name: m.short, cd: p.cd[i], max: m.cd }));
+  slots.push({ key: keyName(binds.dash), name: 'DASH', cd: p.dashCd, max: 1.1 }, { key: keyName(binds.block), name: 'BLOCK', cd: 0, max: 1, on: p.blocking });
   const sw = 62, gap = 6, total = slots.length * (sw + gap) - gap;
   let sx = Math.max(330, VW / 2 - total / 2);
   if (sx + total > VW - 10) sx = VW - total - 10;
@@ -1637,7 +1722,7 @@ function drawHud() {
       roundRect(x, sy + 62 * (1 - s.cd / s.max), sw, 62 * (s.cd / s.max), 6); ctx.fill();
     }
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#8f97c2'; ctx.font = '800 10px system-ui, sans-serif'; ctx.fillText(s.key, x + sw / 2, sy + 14);
+    ctx.fillStyle = '#8f97c2'; ctx.font = '800 ' + (s.key.length > 9 ? 8 : 10) + 'px system-ui, sans-serif'; ctx.fillText(s.key, x + sw / 2, sy + 14);
     ctx.fillStyle = s.cd > 0 ? '#5d6488' : '#ffffff'; ctx.font = 'italic 900 12px system-ui, sans-serif'; ctx.fillText(s.name, x + sw / 2, sy + 34);
     if (s.cd > 0.05 && i > 0) { ctx.fillStyle = '#ffd23f'; ctx.font = '900 14px system-ui, sans-serif'; ctx.fillText(s.cd.toFixed(s.cd < 1 ? 1 : 0), x + sw / 2, sy + 54); }
   });
@@ -1720,7 +1805,8 @@ function drawHud() {
   if (match.hint > 0) {
     ctx.globalAlpha = Math.min(1, match.hint);
     ctx.textAlign = 'center'; ctx.font = '800 14px system-ui, sans-serif';
-    const s = 'WASD move  -  mouse aim  -  CLICK combo  -  1 2 3 4 moves  -  SPACE dash  -  F block  -  G awaken';
+    const s = moveKeysLabel() + ' move  -  mouse aim  -  ' + attackLabel() + ' combo  -  ' + [1, 2, 3, 4].map((i) => keyName(binds['m' + i])).join(' ') +
+      ' moves  -  ' + keyName(binds.dash) + ' dash  -  ' + keyName(binds.block) + ' block  -  ' + keyName(binds.awaken) + ' awaken';
     const w = ctx.measureText(s).width + 24;
     ctx.fillStyle = 'rgba(10, 12, 28, .8)'; roundRect(VW / 2 - w / 2, VH - 120, w, 28, 6); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.fillText(s, VW / 2, VH - 101);
@@ -1813,7 +1899,7 @@ function kitCard(id) {
     '<span class="nm">' + k.name + '</span><span class="ti">' + k.title + ' - ' + k.hp + ' HP</span>' +
     '<div class="bars">' + bar('POWER', k.stat.pow) + bar('SPEED', k.stat.spd) + bar('RANGE', k.stat.rng) + bar('TOUGH', k.stat.hp) + '</div>' +
     '<ol>' + k.moves.map((m) => '<li>' + m.name + '</li>').join('') + '</ol>' +
-    '<span class="aw">G: AWAKEN - ' + k.awaken.name + '</span></button>';
+    '<span class="aw">' + keyName(binds.awaken) + ': AWAKEN - ' + k.awaken.name + '</span></button>';
 }
 function showMenu() {
   state = 'menu';
@@ -1827,10 +1913,11 @@ function showMenu() {
     '<div><h3>Bots</h3><div class="seg" id="diffs">' + Object.keys(DIFF).map((d) =>
       '<button data-diff="' + d + '" class="' + (sel.diff === d ? 'on' : '') + '">' + DIFF[d].name + '</button>').join('') + '</div></div>' +
     '<button class="go" data-act="fight">FIGHT!</button></div>' +
-    '<h3>Controls</h3><div class="keys">' +
-    '<div><b>WASD</b>Move</div><div><b>Mouse</b>Aim</div><div><b>Click</b>Combo (hold to chain)</div>' +
-    '<div><b>1-4</b>Special moves</div><div><b>Space</b>Dash (dodges hits)</div><div><b>F</b>Block (or right mouse)</div>' +
-    '<div><b>G</b>Awaken (meter full)</div><div><b>Esc</b>Pause</div><div><b>M</b>Mute</div></div>' +
+    '<h3>Controls <button class="ghost small" data-act="settings">Change keys / Settings</button></h3><div class="keys">' +
+    '<div><b>' + moveKeysLabel() + '</b>Move</div><div><b>Mouse</b>Aim</div><div><b>' + attackLabel() + '</b>Combo (hold to chain)</div>' +
+    '<div><b>' + [1, 2, 3, 4].map((i) => keyName(binds['m' + i])).join(' ') + '</b>Special moves</div><div><b>' + keyName(binds.dash) + '</b>Dash (dodges hits)</div>' +
+    '<div><b>' + keyName(binds.block) + '</b>Block (or right mouse)</div>' +
+    '<div><b>' + keyName(binds.awaken) + '</b>Awaken (meter full)</div><div><b>Esc</b>Pause</div><div><b>M</b>Mute</div></div>' +
     '<p class="note">Tip: the 4th hit of your combo knocks enemies flying. Slam them into pillars and walls for extra damage!</p>';
   menuEl.hidden = false;
 }
@@ -1840,12 +1927,15 @@ function showPause() {
   mouse.l = mouse.r = false;
   for (const k in keys) keys[k] = false;
   cvs.classList.remove('playing');
+  renderPause();
+}
+function renderPause() {
   const k = match.player.kit;
   box.innerHTML = '<div class="big">PAUSED</div>' +
     '<h3>' + k.name + ' - ' + k.title + '</h3><div class="keys">' +
-    k.moves.map((m, i) => '<div><b>' + (i + 1) + '</b>' + m.name + '</div>').join('') +
-    '<div><b>G</b>Awaken: ' + k.awaken.name + '</div></div>' +
-    '<div class="row"><button class="go alt" data-act="resume">RESUME</button><button class="ghost" data-act="quit">Quit to menu</button></div>';
+    k.moves.map((m, i) => '<div><b>' + keyName(binds['m' + (i + 1)]) + '</b>' + m.name + '</div>').join('') +
+    '<div><b>' + keyName(binds.awaken) + '</b>Awaken: ' + k.awaken.name + '</div><div><b>' + attackLabel() + '</b>Combo</div></div>' +
+    '<div class="row"><button class="go alt" data-act="resume">RESUME</button><button class="ghost" data-act="settings">Settings</button><button class="ghost" data-act="quit">Quit to menu</button></div>';
   menuEl.hidden = false;
 }
 function resume() {
@@ -1873,10 +1963,17 @@ box.addEventListener('click', (e) => {
   if (b.dataset.kit) { sel.kit = b.dataset.kit; saveSel(); showMenu(); return; }
   if (b.dataset.mode) { sel.mode = b.dataset.mode; saveSel(); showMenu(); return; }
   if (b.dataset.diff) { sel.diff = b.dataset.diff; saveSel(); showMenu(); return; }
+  if (b.dataset.quick !== undefined) { if (b.dataset.quick) assignKey('attack', b.dataset.quick); else { binds.attack = ''; saveBinds(); } showSettings(); return; }
+  if (b.dataset.bind) { rebinding = b.dataset.bind; showSettings(); return; }
+  if (b.dataset.clear) { binds[b.dataset.clear] = ''; saveBinds(); showSettings(); return; }
   const act = b.dataset.act;
   if (act === 'fight') startMatch(sel.mode, sel.kit, sel.diff);
   else if (act === 'resume') resume();
   else if (act === 'quit' || act === 'menu') showMenu();
+  else if (act === 'settings') { rebinding = null; showSettings(state === 'pause' ? 'pause' : 'menu'); }
+  else if (act === 'settings-back') { rebinding = null; if (settingsFrom === 'pause' && state === 'pause') renderPause(); else showMenu(); }
+  else if (act === 'sound') { muted = !muted; showSettings(); }
+  else if (act === 'reset-keys') { binds = defaultBinds(); saveBinds(); rebinding = null; showSettings(); }
 });
 
 // ===================== Input =====================
@@ -1892,15 +1989,25 @@ window.addEventListener('pointerup', (e) => { if (e.button === 0) mouse.l = fals
 cvs.addEventListener('contextmenu', (e) => e.preventDefault());
 const GAME_KEYS = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Space: 1, KeyF: 1, KeyG: 1, Digit1: 1, Digit2: 1, Digit3: 1, Digit4: 1 };
 window.addEventListener('keydown', (e) => {
+  if (rebinding) {
+    e.preventDefault();
+    if (e.code !== 'Escape') assignKey(rebinding, e.code);
+    rebinding = null; sfx.ui(); showSettings();
+    return;
+  }
   if (state === 'play') {
-    if (GAME_KEYS[e.code]) e.preventDefault();
+    // Block what a page may block: bound keys, and browser shortcuts under Ctrl or Alt.
+    if (GAME_KEYS[e.code] || isBound(e.code) || e.ctrlKey || e.altKey) e.preventDefault();
     if (!keys[e.code]) onKeyPress(e.code);
     keys[e.code] = true;
-    if (e.code === 'Escape' || e.code === 'KeyP') showPause();
-    if (e.code === 'KeyM') muted = !muted;
-  } else if (state === 'pause' && (e.code === 'Escape' || e.code === 'KeyP')) resume();
+    if (e.code === 'Escape' || (e.code === 'KeyP' && !isBound('KeyP'))) showPause();
+    if (e.code === 'KeyM' && !isBound('KeyM')) muted = !muted;
+  } else if (state === 'pause' && box.querySelector('[data-act="resume"]') && (e.code === 'Escape' || e.code === 'KeyP')) resume();
 });
-window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+  if (state === 'play' && (/^Alt/.test(e.code) || isBound(e.code))) e.preventDefault();   // a lone Alt release opens browser menus on some systems
+});
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.l = mouse.r = false; if (!window.__auraAuto) showPause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && !window.__auraAuto) showPause(); });
 
