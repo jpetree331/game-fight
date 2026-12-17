@@ -355,7 +355,7 @@ function aoe(f, x, y, r, o) {
 }
 
 const M1 = {
-  dur: 0.24,
+  dur: 0.24, moveMul: 0.5,
   start(f, a) { a.dur = a.idx === 3 ? 0.44 : 0.25; },
   tick(f, a) {
     const k = f.kit.m1, last = a.idx === 3;
@@ -378,7 +378,7 @@ const M1 = {
 const KITS = {
   kaito: {
     id: 'kaito', name: 'KAITO', title: 'The Brawler', color: '#ff7a2f', dark: '#a8431a', hair: '#2b1a12', skin: '#f3c69f',
-    slash: '#ffd7b0', glow: '#ffd23f', weapon: 'fist', hp: 105, speed: 275, stat: { pow: 0.8, spd: 0.8, rng: 0.4, hp: 0.65 },
+    slash: '#ffd7b0', glow: '#ffd23f', weapon: 'fist', hp: 105, speed: 305, stat: { pow: 0.8, spd: 0.8, rng: 0.4, hp: 0.65 },
     m1: { range: 66, dmg: 3.3, spread: 1.7 },
     awaken: { name: 'BURNING SOUL', color: '#ff5a1f' },
     moves: [
@@ -428,7 +428,7 @@ const KITS = {
   },
   rin: {
     id: 'rin', name: 'RIN', title: 'The Blade', color: '#22c3b0', dark: '#147366', hair: '#e8f0ff', skin: '#f6d2b5',
-    slash: '#dffcff', glow: '#8fd3ff', weapon: 'blade', hp: 100, speed: 285, stat: { pow: 0.65, spd: 0.9, rng: 0.7, hp: 0.6 },
+    slash: '#dffcff', glow: '#8fd3ff', weapon: 'blade', hp: 100, speed: 315, stat: { pow: 0.65, spd: 0.9, rng: 0.7, hp: 0.6 },
     m1: { range: 82, dmg: 3, spread: 1.9 },
     awaken: { name: 'MOONLIT EDGE', color: '#8fd3ff' },
     moves: [
@@ -475,7 +475,7 @@ const KITS = {
   },
   vex: {
     id: 'vex', name: 'VEX', title: 'The Caster', color: '#8b5cf6', dark: '#4c2a9e', hair: '#ff4fa3', skin: '#f1cba9',
-    slash: '#e3d4ff', glow: '#ff8ef0', weapon: 'orb', hp: 92, speed: 270, stat: { pow: 0.7, spd: 0.75, rng: 1, hp: 0.45 },
+    slash: '#e3d4ff', glow: '#ff8ef0', weapon: 'orb', hp: 92, speed: 300, stat: { pow: 0.7, spd: 0.75, rng: 1, hp: 0.45 },
     m1: { range: 74, dmg: 3, spread: 1.5 },
     awaken: { name: 'VOID BLOOM', color: '#b45cff' },
     moves: [
@@ -538,7 +538,7 @@ const KITS = {
   },
   goro: {
     id: 'goro', name: 'GORO', title: 'The Titan', color: '#d64534', dark: '#7d2219', hair: '#1d1d1d', skin: '#d9a27a',
-    slash: '#ffd0c4', glow: '#ffb020', weapon: 'gauntlet', hp: 130, speed: 245, stat: { pow: 1, spd: 0.45, rng: 0.55, hp: 1 },
+    slash: '#ffd0c4', glow: '#ffb020', weapon: 'gauntlet', hp: 130, speed: 272, stat: { pow: 1, spd: 0.45, rng: 0.55, hp: 1 },
     m1: { range: 70, dmg: 4.2, spread: 1.6 },
     awaken: { name: 'MOUNTAIN KING', color: '#ffb020' },
     moves: [
@@ -707,9 +707,13 @@ function updateFighter(f, dt) {
   if (f.dashT > 0) {
     f.dashT -= dt; f.vx = f.dashVx; f.vy = f.dashVy;
     if (f.dashT <= 0) { f.vx *= 0.25; f.vy *= 0.25; }
-  } else if (free || (f.action && f.action.moveMul)) {
+  } else if (free || (f.action && f.action.moveMul && !f.action.drive)) {
     const sp = f.kit.speed * (f.awakeT > 0 ? 1.2 : 1) * (f.blocking ? 0.4 : 1) * (f.action ? f.action.moveMul : 1);
-    if (l > 0) { f.vx = c.mx / l * sp; f.vy = c.my / l * sp; f.walk += dt * 13; }
+    if (l > 0) {
+      f.vx = c.mx / l * sp; f.vy = c.my / l * sp; f.walk += dt * 14;
+      f.dustT = (f.dustT || 0) - dt;
+      if (f.dustT <= 0 && f.z === 0) { f.dustT = 0.09; addFx({ k: 'd', x: f.x - c.mx / l * 12, y: f.y + 2, vx: -c.mx / l * 40, vy: -c.my / l * 20, life: 0.35, r: 5 }); }
+    }
     else { const k = Math.exp(-22 * dt); f.vx *= k; f.vy *= k; }
   } else if (!(f.action && f.action.drive)) {
     const k = Math.exp(-(f.ragdoll > 0 ? (f.z > 0 ? 0.6 : 4.5) : 9) * dt); f.vx *= k; f.vy *= k;
@@ -975,6 +979,15 @@ function drawArena() {
     const l = 22 + Math.floor(h * 6);
     ctx.fillStyle = 'rgb(' + (l + 10) + ',' + (l + 13) + ',' + (l + 30) + ')';
     ctx.fillRect(ix * S + 1, iy * S + 1, S - 2, S - 2);
+    const h2 = hash2(ix + 101, iy + 37);
+    if (h2 < 0.55) {
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.03 + h2 * 0.05).toFixed(3) + ')';
+      ctx.beginPath(); ctx.ellipse(ix * S + hash2(ix, iy + 7) * S, iy * S + hash2(ix + 7, iy) * S, 6 + h2 * 22, 3 + h2 * 9, h2 * 6, 0, TAU); ctx.fill();
+    }
+    if (h2 > 0.7) {
+      ctx.fillStyle = 'rgba(0,0,0,.35)';
+      for (let q = 0; q < 3; q++) ctx.fillRect(ix * S + hash2(ix * 3 + q, iy) * 90 + 5, iy * S + hash2(ix, iy * 3 + q) * 90 + 5, 3 + q, 3);
+    }
     if (h > 0.82) {
       ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(ix * S + 20 + hash2(ix, 3) * 30, iy * S + 10);
@@ -1036,10 +1049,11 @@ function drawBody(kit, x, y, aim, walk, opts) {
   const white = o.flash;
   const step = o.moving ? Math.sin(walk) : 0;
   ctx.save(); ctx.translate(x, y); ctx.scale(1.2, 1.2);
+  if (o.moving) { ctx.translate(0, -Math.abs(Math.sin(walk)) * 3); ctx.rotate((o.lean || 0) * 0.14); }
   if (o.ragdoll) ctx.rotate(o.spin || 0);
   // Legs.
   ctx.fillStyle = white ? '#fff' : '#20243f';
-  ctx.fillRect(-9, -6 + step * 3, 7, 12); ctx.fillRect(2, -6 - step * 3, 7, 12);
+  ctx.fillRect(-9 + step * 3, -6 + step * 3, 7, 12); ctx.fillRect(2 - step * 3, -6 - step * 3, 7, 12);
   // Weapon/arm behind for left-facing.
   const hx = Math.cos(aim) * 20, hy = Math.sin(aim) * 12 - 22;
   if (Math.sin(aim) < 0) drawWeapon(kit, hx, hy, aim, white, o);
@@ -1104,7 +1118,7 @@ function drawFighter(f) {
   }
   if (f.counterT > 0) { ctx.strokeStyle = 'rgba(232,244,255,.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(f.x, f.y - 24, 34 + Math.sin(T * 20) * 2, 0, TAU); ctx.stroke(); }
   const spin = f.ragdoll > 0 || f.dead ? (f.z > 0 ? T * 14 : Math.PI / 2 * (Math.cos(f.aim) < 0 ? -1 : 1)) : 0;
-  drawBody(f.kit, f.x, f.y - f.z, f.aim, f.walk, { flash: f.flash > 0, moving: Math.hypot(f.vx, f.vy) > 40 && f.z === 0, ragdoll: f.ragdoll > 0 || f.dead, spin, ko: f.dead });
+  drawBody(f.kit, f.x, f.y - f.z, f.aim, f.walk, { flash: f.flash > 0, moving: Math.hypot(f.vx, f.vy) > 40 && f.z === 0, lean: clamp(f.vx / 300, -1, 1), ragdoll: f.ragdoll > 0 || f.dead, spin, ko: f.dead });
   if (f.blocking) {
     ctx.strokeStyle = 'rgba(143, 211, 255,' + (0.4 + f.guard / 200).toFixed(2) + ')'; ctx.lineWidth = 5;
     ctx.beginPath(); ctx.arc(f.x, f.y - 24, 32, f.aim - 1.1, f.aim + 1.1); ctx.stroke();
@@ -1386,7 +1400,8 @@ function frame(now) {
     if (banner) { banner.t += rdt; if (banner.t > 2) banner = null; }
     if (match.hint > 0) match.hint -= rdt;
     const p = match.player;
-    const tx = p.x + (window.__auraAuto ? 0 : (mouse.x - VW / 2) * 0.15), ty = p.y - 20 + (window.__auraAuto ? 0 : (mouse.y - VH / 2) * 0.15);
+    const lead = p.dead ? 0 : 0.22;
+    const tx = p.x + p.vx * lead + (window.__auraAuto ? 0 : (mouse.x - VW / 2) * 0.12), ty = p.y - 20 + p.vy * lead + (window.__auraAuto ? 0 : (mouse.y - VH / 2) * 0.12);
     camX += (tx - camX) * Math.min(1, rdt * 8); camY += (ty - camY) * Math.min(1, rdt * 8);
   }
   shake *= Math.exp(-rdt * 9);
