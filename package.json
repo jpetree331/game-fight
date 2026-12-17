@@ -6,7 +6,9 @@
   "type": "module",
   "scripts": {
     "fight": "node tools/fight-test.mjs",
-    "input": "node tools/input-test.mjs"
+    "input": "node tools/input-test.mjs",
+    "review": "node tools/review.mjs",
+    "perf": "node tools/perf.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.65.1"

@@ -61,3 +61,20 @@ cross-origin iframe like a Sites embed):
   whether the match ended, the scoreboard and which moves were used.
 - `npm run input` clicks through the menu and plays with the real keyboard and
   mouse: moves, combo, dash, block, Awaken, pause and resume.
+- `npm run review -- <label>` takes the art review captures (a seeded fight at
+  fixed moments, an Awakening, and the four fighters in a row at 1x and 3x) into
+  `tools/shots/`, to compare before and after an art change.
+- `npm run perf -- [older.html]` reports main-thread busy time on a 4x-slowed
+  CPU (a stand-in for a school Chromebook), optionally against an older build.
+
+## Art
+
+The look follows ideas from [art-pipeline](https://github.com/JamesIV4/art-pipeline),
+translated from 3D shaders to Canvas 2D: one key light from the top-left; two-band
+toon shading whose shadow side is a cool fill rather than black; ink outlines and a
+cool rim light; contact shadows; a floor painted once at load (bevelled slabs,
+noise-bordered worn patches, moss, pebbles, ambient occlusion along walls and
+pillars, lantern pools); glow sprites standing in for bloom; shock rings, spark
+streaks, ribbon trails, smoke and fire-ramp flames taken from their effect shaders;
+glowing outlines instead of halos for Awakening; and a light vignette. No film
+grain or full-screen blur, to keep it smooth on Chromebooks.
